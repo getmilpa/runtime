@@ -34,6 +34,7 @@ use Milpa\Runtime\Boot\BootContext;
 use Milpa\Runtime\Boot\InlinePluginBootStrategy;
 use Milpa\Runtime\Event\RuntimeEvents;
 use Milpa\Runtime\Exceptions\ArchitectureBlockedException;
+use Milpa\Runtime\Support\AppRoot;
 use Milpa\Runtime\Support\RootResolver;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -151,6 +152,11 @@ final class Kernel
         $container->registerService(LoggerInterface::class, $logger);
 
         $root = (new RootResolver($config['root'] ?? null))->resolve();
+
+        // Register the resolved host root BEFORE plugins boot so any plugin resolving the
+        // application root during `boot()` observes `$config['root']` instead of falling back to
+        // Composer's root (greenhouse decisions/0650).
+        $container->registerService(AppRoot::class, new AppRoot($root));
 
         // App config bag: plugins read their own configuration here in boot() — the seam that
         // replaces constructor args (PluginInterface fixes the ctor to ($container)) and env-var

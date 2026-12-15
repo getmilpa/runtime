@@ -38,17 +38,53 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final class RequestHandler implements RequestHandlerInterface
 {
+    /**
+     * @param list<MiddlewareInterface|class-string<MiddlewareInterface>> $middleware opt-in global PSR-15 middlewares composed in declaration order outside routing and per-route middleware
+     */
     public function __construct(
         private readonly Kernel $kernel,
         private readonly ResponseFactoryInterface $responseFactory,
+        private readonly array $middleware = [],
     ) {
     }
 
     /**
      * Matches `$request` against the kernel's route table and returns the controller's
-     * response, or a 404/405 built from the injected response factory.
+     * response, or a 404/405 built from the injected response factory. When global `$middleware`
+     * entries are provided, they wrap the entire routing and dispatch lifecycle in declaration
+     * order; an empty list runs the exact pre-pipeline fast path with zero extra allocations
+     * (greenhouse decisions/0650).
      */
     public function handle(ServerRequestInterface $request): ResponseInterface
+    {
+        if ($this->middleware === []) {
+            return $this->routeAndDispatch($request);
+        }
+
+        $resolver = new ContainerMiddlewareResolver($this->kernel->container());
+        $resolved = array_map(
+            static fn (MiddlewareInterface|string $entry): MiddlewareInterface => $entry instanceof MiddlewareInterface
+                ? $entry
+                : $resolver->resolve($entry),
+            $this->middleware,
+        );
+
+        $tip = new class ($this->routeAndDispatch(...)) implements RequestHandlerInterface {
+            /** @param \Closure(ServerRequestInterface): ResponseInterface $dispatch */
+            public function __construct(private readonly \Closure $dispatch)
+            {
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return ($this->dispatch)($request);
+            }
+        };
+
+        return (new MiddlewarePipeline($resolved, $tip))->handle($request);
+    }
+
+    private function routeAndDispatch(ServerRequestInterface $request): ResponseInterface
     {
         $result = $this->kernel->router()->match($request);
 

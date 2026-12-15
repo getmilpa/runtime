@@ -23,6 +23,7 @@ use Milpa\Events\PluginBootedEvent;
 use Milpa\Events\PluginBootingEvent;
 use Milpa\Exceptions\AttributeNotFoundException;
 use Milpa\Interfaces\Di\DIContainerInterface;
+use Milpa\Interfaces\Event\EventSubscriberInterface;
 use Milpa\Interfaces\Event\MilpaEventDispatcherInterface;
 use Milpa\Interfaces\Plugin\PluginInterface;
 use Milpa\Interfaces\Tooling\ToolProviderInterface;
@@ -347,9 +348,47 @@ final class InlinePluginBootStrategy implements PluginBootStrategyInterface
             if ($toolRegistry !== null && $plugin instanceof ToolProviderInterface) {
                 $plugin->registerTools($toolRegistry);
             }
+            if ($plugin instanceof EventSubscriberInterface) {
+                self::registerEventSubscriptions($plugin, $dispatcher);
+            }
         }
 
         return [$bootedNames, $routes, $commands];
+    }
+
+    /**
+     * Subscribes a booted {@see EventSubscriberInterface} plugin's declared listeners on the
+     * kernel's dispatcher, matching {@see \Milpa\Plugin\Runtime\PluginsManager} semantics
+     * (greenhouse decisions/0650).
+     */
+    private static function registerEventSubscriptions(
+        PluginInterface&EventSubscriberInterface $plugin,
+        MilpaEventDispatcherInterface $dispatcher,
+    ): void {
+        /** @var array<string, string|array{method?: mixed, priority?: mixed}> $subscribedEvents */
+        $subscribedEvents = $plugin::getSubscribedEvents();
+
+        foreach ($subscribedEvents as $eventName => $config) {
+            if (\is_array($config)) {
+                $methodName = $config['method'] ?? null;
+                $priority = \is_int($config['priority'] ?? null) ? $config['priority'] : 0;
+            } else {
+                $methodName = $config;
+                $priority = 0;
+            }
+
+            if (!\is_string($methodName) || $methodName === '' || !method_exists($plugin, $methodName)) {
+                continue;
+            }
+
+            $dispatcher->subscribe(
+                $eventName,
+                static function (string $event, array $payload) use ($plugin, $methodName): void {
+                    $plugin->$methodName($event, $payload);
+                },
+                $priority,
+            );
+        }
     }
 
     /** @throws AttributeNotFoundException */
