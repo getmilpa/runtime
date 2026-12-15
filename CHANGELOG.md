@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.18.0](https://github.com/getmilpa/runtime/compare/v0.17.0...v0.18.0) (2026-12-15)
+
+
+### Features
+
+* **runtime:** wire EventSubscriberInterface boot, pre-boot AppRoot, and opt-in global HTTP middleware ([#61](https://github.com/getmilpa/runtime/issues/61)) ([409d49e](https://github.com/getmilpa/runtime/commit/409d49e7a2581e014ba6e8a1dbc99d2eaaf6d915))
+
 ## [0.17.0](https://github.com/getmilpa/runtime/compare/v0.16.0...v0.17.0) (2026-09-28)
 
 
