@@ -14,12 +14,19 @@ declare(strict_types=1);
  */
 spl_autoload_register(static function (string $class): void {
     $prefix = 'Milpa\\Runtime\\';
-    if (!str_starts_with($class, $prefix)) {
+    if (str_starts_with($class, $prefix)) {
+        $file = \dirname(__DIR__, 2) . '/src/' . str_replace('\\', '/', substr($class, \strlen($prefix))) . '.php';
+        if (is_file($file)) {
+            require $file;
+        }
+
         return;
     }
 
-    $file = \dirname(__DIR__, 2) . '/src/' . str_replace('\\', '/', substr($class, \strlen($prefix))) . '.php';
-    if (is_file($file)) {
-        require $file;
+    if (str_starts_with($class, 'Milpa\\')) {
+        $file = \dirname(__DIR__, 2) . '/vendor/milpa/core/src/' . str_replace('\\', '/', substr($class, \strlen('Milpa\\'))) . '.php';
+        if (is_file($file)) {
+            require $file;
+        }
     }
 });
