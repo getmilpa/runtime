@@ -1,6 +1,13 @@
 # Changelog
 
 
+## [0.18.1](https://github.com/getmilpa/runtime/compare/v0.18.0...v0.18.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **runtime:** delegate RootResolver to milpa/core single implementation ([#63](https://github.com/getmilpa/runtime/issues/63)) ([3e7ba68](https://github.com/getmilpa/runtime/commit/3e7ba6861a5896d2ca718a96dc869ee968a9a947))
+
 ## [0.18.0](https://github.com/getmilpa/runtime/compare/v0.17.0...v0.18.0) (2026-12-15)
 
 
