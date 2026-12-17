@@ -1,5 +1,5 @@
 parameters:
-    level: 6
+    level: 8
     paths:
         - src
     # Value objects such as Stack\ServiceDeclaration are built by FOREIGN plugins: a `list<PortMapping>`

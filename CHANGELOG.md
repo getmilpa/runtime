@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/getmilpa/runtime/compare/v0.18.1...v0.19.0) (2026-12-17)
+
+### Features
+
+* Route middleware now accepts configured PSR-15 instances alongside class names. Global and per-route middleware share the same ordered resolution. Empty middleware lists still dispatch directly.
+* Require `milpa/http >=0.6 <1.0`. The kernel, container and route provider contracts remain unchanged.
+
 
 ## [0.18.1](https://github.com/getmilpa/runtime/compare/v0.18.0...v0.18.1) (2026-12-16)
 

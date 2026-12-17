@@ -49,7 +49,15 @@ final class MiddlewarePlugin implements PluginInterface, RouteProviderInterface
     /** @return list<Route> */
     public function routes(): array
     {
+        $recorder = $this->container->get(Recorder::class);
+
         return [
+            ...Route::group('/v1/', [
+                Route::patch('/mixed', [RecordingController::class, 'handle'])
+                    ->withMiddleware([SecondMiddleware::class]),
+            ], [new FirstMiddleware($recorder, 'configured')]),
+            Route::get('/mixed-short', [RecordingController::class, 'handle'])
+                ->withMiddleware([FirstMiddleware::class, new ShortCircuitMiddleware($recorder), SecondMiddleware::class]),
             new Route(
                 path: '/spy',
                 methods: HttpMethod::GET,

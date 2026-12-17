@@ -134,7 +134,7 @@ final class InlinePluginBootStrategy implements PluginBootStrategyInterface
      *
      * @param list<PluginInterface> $plugins
      *
-     * @return array{0: list<array{name: string, class: string, provides: array<class-string|array<string, mixed>>, requires: array<class-string|array<string, mixed>>, suggests: array<class-string|array<string, mixed>>}>, 1: array<class-string, PluginInterface>, 2: list<PluginMetadata>}
+     * @return array{0: list<array{name: string, class: string, provides: array<string|array<string, mixed>>, requires: array<string|array<string, mixed>>, suggests: array<string|array<string, mixed>>}>, 1: array<class-string, PluginInterface>, 2: list<PluginMetadata>}
      */
     private static function describePlugins(array $plugins): array
     {
@@ -252,9 +252,9 @@ final class InlinePluginBootStrategy implements PluginBootStrategyInterface
      * including two plugins sharing a metadata `name`, which would collapse into one sequenced entry —
      * means the boot would silently skip or drop a plugin, so this throws instead.
      *
-     * @param list<array{name: string, class: string, provides: array<class-string|array<string, mixed>>, requires: array<class-string|array<string, mixed>>, suggests: array<class-string|array<string, mixed>>}> $metadataArrays
+     * @param list<array{name: string, class: string, provides: array<string|array<string, mixed>>, requires: array<string|array<string, mixed>>, suggests: array<string|array<string, mixed>>}> $metadataArrays
      *
-     * @return list<array{name: string, class: string, provides: array<class-string|array<string, mixed>>, requires: array<class-string|array<string, mixed>>, suggests: array<class-string|array<string, mixed>>}>
+     * @return list<array{name: string, class: string, provides: array<string|array<string, mixed>>, requires: array<string|array<string, mixed>>, suggests: array<string|array<string, mixed>>}>
      */
     private static function orderFromReport(ResolutionReport $report, array $metadataArrays): array
     {
