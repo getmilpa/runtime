@@ -16,21 +16,49 @@ namespace Milpa\Runtime\Tests\Http;
 
 use Milpa\Runtime\Http\RequestHandler;
 use Milpa\Runtime\Kernel;
+use Milpa\Runtime\Tests\Fixtures\Http\FirstMiddleware;
 use Milpa\Runtime\Tests\Fixtures\Http\MiddlewarePlugin;
 use Milpa\Runtime\Tests\Fixtures\Http\NotAMiddleware;
 use Milpa\Runtime\Tests\Fixtures\Http\Recorder;
+use Milpa\Runtime\Tests\Fixtures\Http\SpyMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The per-route middleware pipeline over {@see RequestHandler}: a matched route's `middleware[]`
- * are resolved from the container and composed in front of the resolved handler, running in
- * declaration order, able to short-circuit, and failing closed when a declared middleware is not
- * a real PSR-15 middleware. A route with no middleware dispatches byte-identically to the handler.
+ * Verifies middleware ordering, early responses and resolution failures through a booted kernel.
  */
 final class MiddlewarePipelineDispatchTest extends TestCase
 {
+    public function testGlobalAndRouteMiddlewareComposeInOrderWithBothEntryTypes(): void
+    {
+        $kernel = Kernel::boot(['plugins' => [MiddlewarePlugin::class]]);
+        $recorder = $kernel->container()->get(Recorder::class);
+        $handler = new RequestHandler($kernel, new Psr17Factory(), [
+            SpyMiddleware::class,
+            new FirstMiddleware($recorder, 'global'),
+        ]);
+
+        self::assertSame(200, $handler->handle(new ServerRequest('PATCH', '/v1/mixed'))->getStatusCode());
+        self::assertSame(['spy', 'global', 'configured', 'B', 'handler'], $recorder->trail);
+
+        $recorder->trail = [];
+        self::assertSame(405, $handler->handle(new ServerRequest('POST', '/v1/mixed'))->getStatusCode());
+        self::assertSame(404, $handler->handle(new ServerRequest('GET', '/missing'))->getStatusCode());
+        self::assertSame(['spy', 'global', 'spy', 'global'], $recorder->trail);
+    }
+
+    public function testAnInstanceCanStopTheRouteBeforeLaterMiddlewareAndTheController(): void
+    {
+        $kernel = Kernel::boot(['plugins' => [MiddlewarePlugin::class]]);
+        $handler = new RequestHandler($kernel, new Psr17Factory());
+
+        $response = $handler->handle(new ServerRequest('GET', '/mixed-short'));
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertSame(['A', 'short-circuit'], $kernel->container()->get(Recorder::class)->trail);
+    }
+
     public function testASpyMiddlewareRunsBeforeTheHandler(): void
     {
         $kernel = Kernel::boot(['plugins' => [MiddlewarePlugin::class]]);

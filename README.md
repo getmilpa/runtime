@@ -122,6 +122,26 @@ $response->getStatusCode();    // -> 200
 (string) $response->getBody(); // -> 'hello, milpa'
 ```
 
+### Global and per-route middleware
+
+`RequestHandler` accepts PSR-15 objects and middleware class names in both lists.
+The global list wraps routing, including 404 and 405 responses. For a match, the
+route list runs in declaration order inside the global list. A middleware may
+return its own response before the controller runs. Configured instances keep
+their state. Class names resolve through the kernel container and a missing or
+invalid service stops dispatch.
+
+```php
+use Milpa\Http\Routing\Route;
+
+$route = Route::patch('/items/{id}', [ItemController::class, 'patch'])
+    ->withMiddleware([$requestTrace, AuthorizeItem::class]);
+```
+
+A route with no middleware dispatches directly to the controller.
+
+### Plugin validation
+
 No plugin can leave the boot loop undetected: `boot()` resolves the whole architecture graph
 through `milpa/resolver` (each plugin's `#[PluginMetadata]` ingested by `AttributeLoader`, the
 graph resolved by `GraphResolver`) and throws `ArchitectureBlockedException` — a
@@ -205,12 +225,12 @@ via `$config['pluginBoot']`; without one, the kernel falls back to the default.
 ## Requirements
 
 - PHP **≥ 8.3**
-- [`milpa/core`](https://packagist.org/packages/milpa/core) **≥ 0.11**
-- [`milpa/command`](https://packagist.org/packages/milpa/command) **^0.3**
-- [`milpa/container`](https://packagist.org/packages/milpa/container) **^0.1**
-- [`milpa/events`](https://packagist.org/packages/milpa/events) **^0.2**
-- [`milpa/http`](https://packagist.org/packages/milpa/http) **^0.1.4**
-- [`milpa/resolver`](https://packagist.org/packages/milpa/resolver) **^0.5.2**
+- [`milpa/core`](https://packagist.org/packages/milpa/core) **>=0.16 <1.0**
+- [`milpa/command`](https://packagist.org/packages/milpa/command) **>=0.3.1 <1.0**
+- [`milpa/container`](https://packagist.org/packages/milpa/container) **>=0.1 <1.0**
+- [`milpa/events`](https://packagist.org/packages/milpa/events) **>=0.2 <1.0**
+- [`milpa/http`](https://packagist.org/packages/milpa/http) **>=0.6 <1.0**
+- [`milpa/resolver`](https://packagist.org/packages/milpa/resolver) **>=0.5.2 <1.0**
 
 ## Documentation
 

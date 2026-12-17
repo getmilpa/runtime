@@ -55,7 +55,9 @@ final class ResponseEmitter
      */
     public function __construct(?callable $statusSink = null, ?callable $headerSink = null, ?callable $bufferFlusher = null)
     {
-        $this->statusSink = $statusSink ?? static fn (int $code): mixed => http_response_code($code);
+        $this->statusSink = $statusSink ?? static function (int $code): void {
+            http_response_code($code);
+        };
         $this->headerSink = $headerSink ?? static function (string $line): void {
             header($line, false);
         };
