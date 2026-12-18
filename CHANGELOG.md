@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.19.1](https://github.com/getmilpa/runtime/compare/v0.19.0...v0.19.1) (2026-12-18)
+
+### Bug Fixes
+
+* `Kernel::boot()` now provides a shared `Milpa\Interfaces\Clock` before plugins start. Applications can pass a `clock` in the boot configuration. A clock already registered in the container takes precedence, and `SystemClock` is the default.
+
 ## [0.19.0](https://github.com/getmilpa/runtime/compare/v0.18.1...v0.19.0) (2026-12-17)
 
 ### Features

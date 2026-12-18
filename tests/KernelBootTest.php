@@ -23,6 +23,7 @@ use Milpa\Events\PluginBootingEvent;
 use Milpa\Eventing\EventDispatcher;
 use Milpa\Exceptions\AttributeNotFoundException;
 use Milpa\Exceptions\Plugin\PluginDependencyException;
+use Milpa\Interfaces\Clock;
 use Milpa\Interfaces\Plugin\PluginInterface;
 use Milpa\Interfaces\Di\DIContainerInterface;
 use Milpa\Interfaces\Event\MilpaEventDispatcherInterface;
@@ -37,6 +38,8 @@ use Milpa\Runtime\Tests\Fixtures\RequiringPlugin;
 use Milpa\Runtime\Tests\Fixtures\ToolProvidingPlugin;
 use Milpa\Runtime\Tests\Fixtures\UnannotatedPlugin;
 use Milpa\Runtime\Tests\Fixtures\VetoingSubscriberPlugin;
+use Milpa\Support\FixedClock;
+use Milpa\Support\SystemClock;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -61,6 +64,32 @@ final class KernelBootTest extends TestCase
         $this->assertCount(1, $kernel->plugins());
         $this->assertNotSame('', $kernel->root());
         $this->assertNull($kernel->toolRegistry());
+    }
+
+    public function testBootProvidesASharedSystemClockByDefault(): void
+    {
+        $container = Kernel::boot()->container();
+        $clock = $container->get(Clock::class);
+
+        self::assertInstanceOf(SystemClock::class, $clock);
+        self::assertSame($clock, $container->get(Clock::class));
+    }
+
+    public function testBootUsesTheConfiguredClock(): void
+    {
+        $clock = new FixedClock('2026-03-01T00:00:00+00:00');
+
+        self::assertSame($clock, Kernel::boot(['clock' => $clock])->container()->get(Clock::class));
+    }
+
+    public function testAnExistingClockTakesPrecedenceEvenOverTheConfiguredClock(): void
+    {
+        $container = new DIContainer();
+        $clock = new FixedClock('2026-02-01T00:00:00+00:00');
+        $container->registerService(Clock::class, $clock);
+        $kernel = Kernel::boot(['container' => $container, 'clock' => new SystemClock()]);
+
+        self::assertSame($clock, $kernel->container()->get(Clock::class));
     }
 
     public function testCapabilityCheckFailsPreBootWhenARequirementHasNoProvider(): void
