@@ -23,6 +23,7 @@ use Milpa\Exceptions\Plugin\PluginDependencyException;
 use Milpa\Http\Routing\Router;
 use Milpa\Http\Routing\UrlGenerator;
 use Milpa\Http\Routing\UrlGeneratorInterface;
+use Milpa\Interfaces\Clock;
 use Milpa\Interfaces\Di\DIContainerInterface;
 use Milpa\Interfaces\Event\DeclaredEvents;
 use Milpa\Interfaces\Event\MilpaEventDispatcherInterface;
@@ -36,6 +37,7 @@ use Milpa\Runtime\Event\RuntimeEvents;
 use Milpa\Runtime\Exceptions\ArchitectureBlockedException;
 use Milpa\Runtime\Support\AppRoot;
 use Milpa\Runtime\Support\RootResolver;
+use Milpa\Support\SystemClock;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -96,6 +98,7 @@ final class Kernel
      *     container?: DIContainerInterface,
      *     dispatcher?: MilpaEventDispatcherInterface,
      *     logger?: LoggerInterface,
+     *     clock?: Clock,
      *     toolRegistry?: ToolRegistryInterface|null,
      *     pluginBoot?: Boot\PluginBootStrategyInterface,
      * } $config Every key is optional: `root` defaults to {@see RootResolver}'s auto-detection,
@@ -103,8 +106,9 @@ final class Kernel
      *            `$container->get(Config::class)` (the seam that replaces plugin constructor args and
      *            env-var globals), `container`/`dispatcher`/`logger` default to fresh family instances
      *            (injecting your own is the seam tests use to observe lifecycle events before `boot()`
-     *            runs), `toolRegistry` defaults to null — wiring one is the host's opt-in,
-     *            `milpa/runtime` never constructs one itself. `hostProfile` (a {@see HostProfile::fromArray()}
+     *            runs). A clock already in the container takes precedence over the configured clock,
+     *            which defaults to {@see SystemClock}. Only the host supplies a `toolRegistry`.
+     *            It defaults to null. `hostProfile` (a {@see HostProfile::fromArray()}
      *            shape) is the architectural profile the resolver checks against; ABSENT it defaults to a
      *            DELIBERATELY PERMISSIVE profile — name `$config['name']` or `'host'`, version `0.0.0`,
      *            `allowedLegacyContracts: ['*']`, NO `requiredCapabilities` — so a graph that boots today
@@ -152,21 +156,8 @@ final class Kernel
         $container->registerService(LoggerInterface::class, $logger);
 
         $root = (new RootResolver($config['root'] ?? null))->resolve();
-
-        // Register the resolved host root BEFORE plugins boot so any plugin resolving the
-        // application root during `boot()` observes `$config['root']` instead of falling back to
-        // Composer's root (greenhouse decisions/0650).
-        $container->registerService(AppRoot::class, new AppRoot($root));
-
-        // App config bag: plugins read their own configuration here in boot() — the seam that
-        // replaces constructor args (PluginInterface fixes the ctor to ($container)) and env-var
-        // globals. `$container->get(Config::class)->get('storage.path')`.
-        $container->registerService(Config::class, new Config($config['config'] ?? []));
-
+        self::registerHostServices($container, $root, $config);
         $toolRegistry = $config['toolRegistry'] ?? null;
-        if ($toolRegistry !== null) {
-            $container->registerService(ToolRegistryInterface::class, $toolRegistry);
-        }
 
         // The whole plugin phase — instantiation, architecture gate, ordering, lifecycle loop —
         // lives behind the strategy seam; the inline default is byte-compatible with the
@@ -189,6 +180,24 @@ final class Kernel
         }
 
         return new self($container, $dispatcher, $router, $result->plugins, $result->bootedPluginNames, $root, $toolRegistry, $result->commands);
+    }
+
+    /**
+     * Plugins can resolve these services as soon as boot starts. A host or test harness may
+     * already have registered its own clock for the whole application.
+     *
+     * @param array{config?: array<string, mixed>, clock?: Clock, toolRegistry?: ToolRegistryInterface|null} $config
+     */
+    private static function registerHostServices(DIContainerInterface $container, string $root, array $config): void
+    {
+        $container->registerService(AppRoot::class, new AppRoot($root));
+        $container->registerService(Config::class, new Config($config['config'] ?? []));
+        if (!$container->has(Clock::class)) {
+            $container->registerService(Clock::class, $config['clock'] ?? new SystemClock());
+        }
+        if (isset($config['toolRegistry'])) {
+            $container->registerService(ToolRegistryInterface::class, $config['toolRegistry']);
+        }
     }
 
     /** The DI container every plugin and controller was resolved through. */
