@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/getmilpa/runtime/compare/v0.19.1...v0.20.0) (2026-12-26)
+
+
+### Features
+
+* add RetryableFailureMiddleware (503 Retry-After) and immutable RequestHandler::withMiddleware() ([#73](https://github.com/getmilpa/runtime/issues/73)) ([cbf2274](https://github.com/getmilpa/runtime/commit/cbf2274ba571c2388e876fab808434c64715775e))
+
 ## [0.19.1](https://github.com/getmilpa/runtime/compare/v0.19.0...v0.19.1) (2026-12-18)
 
 ### Bug Fixes
