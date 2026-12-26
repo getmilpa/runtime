@@ -58,6 +58,40 @@ final class GlobalMiddlewarePipelineTest extends TestCase
         $this->assertSame('second,first', $notFound->getHeaderLine('X-Trail'));
     }
 
+    public function testAppendingMiddlewareLeavesEveryEarlierHandlerUnchanged(): void
+    {
+        $kernel = Kernel::boot(['plugins' => [RoutedPlugin::class]]);
+        $kernel->container()->registerService(TaggingMiddleware::class, new TaggingMiddleware('second'));
+        $plain = new RequestHandler($kernel, new Psr17Factory());
+        $first = $plain->withMiddleware(new TaggingMiddleware('first'));
+        $all = $first->withMiddleware(TaggingMiddleware::class, new TaggingMiddleware('third'))
+            ->withMiddleware(new TaggingMiddleware('fourth'));
+        $request = new ServerRequest('GET', '/hello/milpa');
+
+        self::assertNotSame($plain, $first);
+        self::assertNotSame($first, $all);
+        self::assertSame('fourth,third,second,first', $all->handle($request)->getHeaderLine('X-Trail'));
+        self::assertSame('first', $first->handle($request)->getHeaderLine('X-Trail'));
+        self::assertFalse($plain->handle($request)->hasHeader('X-Trail'));
+        self::assertSame('hello, milpa', (string) $all->handle($request)->getBody());
+        self::assertNotSame($plain, $plain->withMiddleware());
+    }
+
+    public function testAppendingPreservesConstructorMiddlewareAroundRoutingFailures(): void
+    {
+        $original = new RequestHandler(Kernel::boot(['plugins' => [RoutedPlugin::class]]), new Psr17Factory(), [
+            new TaggingMiddleware('outer'),
+        ]);
+        $extended = $original->withMiddleware(new TaggingMiddleware('inner'));
+        foreach ([['GET', '/absent', 404], ['DELETE', '/hello/milpa', 405]] as [$method, $path, $status]) {
+            $request = new ServerRequest($method, $path);
+            $response = $extended->handle($request);
+            self::assertSame($status, $response->getStatusCode());
+            self::assertSame('inner,outer', $response->getHeaderLine('X-Trail'));
+            self::assertSame('outer', $original->handle($request)->getHeaderLine('X-Trail'));
+        }
+    }
+
     public function testGlobalMiddlewareCanShortCircuitBeforeRouting(): void
     {
         $kernel = Kernel::boot(['plugins' => [RoutedPlugin::class]]);

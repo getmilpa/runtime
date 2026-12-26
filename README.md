@@ -131,6 +131,10 @@ return its own response before the controller runs. Configured instances keep
 their state. Class names resolve through the kernel container and a missing or
 invalid service stops dispatch.
 
+Append global middleware with `$handler = $handler->withMiddleware($requestTrace, AuditRequest::class)`.
+The first declared layer runs first and wraps the layers added later.
+Each call returns a new handler. The original keeps its existing pipeline.
+
 ```php
 use Milpa\Http\Routing\Route;
 

@@ -48,6 +48,16 @@ final class RequestHandler implements RequestHandlerInterface
     }
 
     /**
+     * Return a new handler with the supplied global middleware inside the existing layers.
+     *
+     * @param MiddlewareInterface|class-string<MiddlewareInterface> ...$middleware
+     */
+    public function withMiddleware(MiddlewareInterface|string ...$middleware): self
+    {
+        return new self($this->kernel, $this->responseFactory, [...$this->middleware, ...array_values($middleware)]);
+    }
+
+    /**
      * Matches `$request` against the kernel's route table and returns the controller's
      * response, or a 404/405 built from the injected response factory. When global `$middleware`
      * entries are provided, they wrap the entire routing and dispatch lifecycle in declaration
