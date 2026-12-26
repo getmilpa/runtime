@@ -144,6 +144,33 @@ $route = Route::patch('/items/{id}', [ItemController::class, 'patch'])
 
 A route with no middleware dispatches directly to the controller.
 
+### Retryable failures
+
+To return a 503 when a storage lock blocks a request, put the retry policy
+inside the general exception handler. The outer layer still handles unexpected
+failures with a 500.
+
+```php
+use Milpa\Runtime\Http\ExceptionMiddleware;
+use Milpa\Runtime\Http\RetryableFailureMiddleware;
+
+$handler = $handler->withMiddleware(
+    new ExceptionMiddleware($factory, $logger),
+    new RetryableFailureMiddleware($factory, $logger),
+);
+```
+
+The default policy looks for `Milpa\Sql\StorageBusyException` in the chain of
+causes. The SQL package is optional. Pass a custom `retryAfterResolver` to
+replace that policy. Return a positive number of seconds for a retryable
+operation, or `null` to propagate the same throwable. Only enable retries
+where repeating the operation is safe.
+
+The response carries `Retry-After`, `Cache-Control: no-store` and a fresh
+reference that also appears in the warning log. JSON clients receive
+`ok`, `error`, `retry_after` and `reference`. HTML is the default.
+Exception messages and stack traces stay out of both representations.
+
 ### Plugin validation
 
 No plugin can leave the boot loop undetected: `boot()` resolves the whole architecture graph
