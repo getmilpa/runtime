@@ -77,6 +77,42 @@ final class HeadResponseTest extends TestCase
         self::assertSame('written', (string) $answer('GET')->getBody());
     }
 
+    #[TestWith(['HEAD', ''])]
+    #[TestWith(['GET', 'seen: page'])]
+    public function testOnlyTheOuterEdgeDropsTheBodySoAnInnerLayerCanStillReadIt(string $verb, string $body): void
+    {
+        $seen = [];
+        $reader = new class ($seen) implements MiddlewareInterface {
+            /** @param list<string> $seen */
+            public function __construct(private array &$seen)
+            {
+            }
+
+            public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+            {
+                $this->seen[] = $read = (string) $handler->handle($request)->getBody();
+
+                return new Response(200, [], 'seen: ' . $read);
+            }
+        };
+        $passing = new class () implements MiddlewareInterface {
+            public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+            {
+                return $handler->handle($request);
+            }
+        };
+
+        $handler = self::handler(new PreparedController(new Response(200, [], 'page')))->withMiddleware($reader, $passing);
+
+        // Twice on one handler: a long-running worker answers every request with the same object.
+        foreach ([['page'], ['page', 'page']] as $read) {
+            $response = $handler->handle(new ServerRequest($verb, '/page'));
+            self::assertSame($read, $seen);
+            self::assertSame($body, (string) $response->getBody());
+            self::assertSame($verb === 'HEAD' ? ['10'] : [], $response->getHeader('Content-Length'));
+        }
+    }
+
     public function testAStreamedBodyNeverStartsForHead(): void
     {
         $runs = 0;
