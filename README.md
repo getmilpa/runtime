@@ -133,6 +133,9 @@ invalid service stops dispatch.
 
 Append global middleware with `$handler = $handler->withMiddleware($requestTrace, AuditRequest::class)`.
 The first declared layer runs first and wraps the layers added later.
+
+`RequestHandler` answers `HEAD` with the status and headers the pipeline produced
+and an empty body. A streamed response never starts for `HEAD`.
 Each call returns a new handler. The original keeps its existing pipeline.
 
 ```php

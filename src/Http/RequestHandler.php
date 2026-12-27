@@ -62,14 +62,33 @@ final class RequestHandler implements RequestHandlerInterface
      * response, or a 404/405 built from the injected response factory. When global `$middleware`
      * entries are provided, they wrap the entire routing and dispatch lifecycle in declaration
      * order; an empty list runs the exact pre-pipeline fast path with zero extra allocations
-     * (greenhouse decisions/0650).
+     * (greenhouse decisions/0650). The answer to a `HEAD` request never carries a body, whichever
+     * layer produced it.
      */
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        if ($this->middleware === []) {
-            return $this->routeAndDispatch($request);
+        $response = $this->middleware === [] ? $this->routeAndDispatch($request) : $this->throughMiddleware($request);
+
+        return strcasecmp($request->getMethod(), 'HEAD') === 0 ? $this->withoutBody($response) : $response;
+    }
+
+    /**
+     * Keep every header and drop the content (RFC 9110 §9.3.2). A known size becomes the
+     * `Content-Length` that `GET` would have, unless the response already declares one. The size of a
+     * {@see CallbackStream} is unknown, and dropping it here means the emitter never runs its callback.
+     */
+    private function withoutBody(ResponseInterface $response): ResponseInterface
+    {
+        $size = $response->getBody()->getSize();
+        if ($size > 0 && !$response->hasHeader('Content-Length')) {
+            $response = $response->withHeader('Content-Length', (string) $size);
         }
 
+        return $response->withBody($this->responseFactory->createResponse()->getBody());
+    }
+
+    private function throughMiddleware(ServerRequestInterface $request): ResponseInterface
+    {
         $resolved = self::resolveMiddleware($this->kernel->container(), $this->middleware);
         $tip = new class ($this->routeAndDispatch(...)) implements RequestHandlerInterface {
             /** @param \Closure(ServerRequestInterface): ResponseInterface $dispatch */
