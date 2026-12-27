@@ -18,6 +18,7 @@ use Milpa\Runtime\Http\ExceptionMiddleware;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -77,6 +78,23 @@ final class ExceptionMiddlewareTest extends TestCase
         $response = $this->middleware()->process($this->request(['Accept' => $browser]), $this->throwing());
 
         self::assertStringContainsString('text/html', $response->getHeaderLine('Content-Type'));
+    }
+
+    /** @param array<string, string> $headers */
+    #[TestWith(['HEAD', []])]
+    #[TestWith(['HEAD', ['Accept' => 'application/json']])]
+    #[TestWith(['head', ['Accept' => 'application/json']])]
+    public function testHeadGetsTheHeadersOfTheRenderedFiveHundredAndNoBody(string $verb, array $headers): void
+    {
+        foreach ([false, true] as $debug) {
+            $get = $this->middleware($debug)->process($this->request($headers), $this->throwing());
+            $head = $this->middleware($debug)->process($this->request($headers)->withMethod($verb), $this->throwing());
+
+            self::assertSame(500, $head->getStatusCode());
+            self::assertSame('', (string) $head->getBody());
+            self::assertSame($get->getHeaders() + ['Content-Length' => [(string) $get->getBody()->getSize()]], $head->getHeaders());
+            self::assertFalse($get->hasHeader('Content-Length'));
+        }
     }
 
     public function testTheMessageNeverReachesTheClient(): void

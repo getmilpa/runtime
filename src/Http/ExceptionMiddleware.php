@@ -86,15 +86,23 @@ final class ExceptionMiddleware implements MiddlewareInterface
         }
     }
 
-    /** The response itself, JSON when the caller asked for it and HTML otherwise. */
+    /**
+     * The response itself, JSON when the caller asked for it and HTML otherwise. A host may put this
+     * layer outside {@see RequestHandler}, so `HEAD` gets its empty body here: the headers of `GET`
+     * and the length of the content it would carry (RFC 9110 §9.3.2).
+     */
     private function render(ServerRequestInterface $request, \Throwable $failure, string $reference): ResponseInterface
     {
         $wantsJson = $this->wantsJson($request);
+        $content = $wantsJson ? $this->json($failure, $reference) : $this->html($failure, $reference);
         $response = $this->responses->createResponse(500)
             ->withHeader('Content-Type', $wantsJson ? 'application/json; charset=utf-8' : 'text/html; charset=utf-8')
             ->withHeader('Cache-Control', 'no-store');
 
-        $response->getBody()->write($wantsJson ? $this->json($failure, $reference) : $this->html($failure, $reference));
+        if (strcasecmp($request->getMethod(), 'HEAD') === 0) {
+            return $response->withHeader('Content-Length', (string) \strlen($content));
+        }
+        $response->getBody()->write($content);
 
         return $response;
     }
