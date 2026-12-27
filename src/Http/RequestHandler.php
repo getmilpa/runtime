@@ -18,6 +18,7 @@ use Milpa\Http\HttpMethod;
 use Milpa\Http\Routing\MatchStatus;
 use Milpa\Http\Routing\RouteResult;
 use Milpa\Runtime\Kernel;
+use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -29,7 +30,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  * Matches a PSR-7 request against the booted {@see Kernel}'s route table.
  * Global middleware wraps routing. A matched route runs its own PSR-15 middleware
  * around the resolved controller. Both pipelines keep configured instances and
- * resolve class names through {@see ContainerMiddlewareResolver}.
+ * resolve class names through the kernel container before any layer runs.
  *
  * Building the 404/405 responses needs a concrete PSR-7 message implementation, so this class
  * takes a PSR-17 {@see ResponseFactoryInterface} instead of hardcoding one (nyholm, guzzle, …) —
@@ -37,6 +38,12 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final class RequestHandler implements RequestHandlerInterface
 {
+    /** @var list<MiddlewareInterface>|null the resolved global layers, set only on the handler a layer receives */
+    private ?array $resolved = null;
+
+    /** The layer that handler runs next. Neither property changes once a layer has received it. */
+    private int $position = 0;
+
     /**
      * @param list<MiddlewareInterface|class-string<MiddlewareInterface>> $middleware opt-in global PSR-15 middlewares composed in declaration order outside routing and per-route middleware
      */
@@ -48,12 +55,21 @@ final class RequestHandler implements RequestHandlerInterface
     }
 
     /**
-     * Return a new handler with the supplied global middleware inside the existing layers.
+     * Return a new handler with the supplied global middleware inside the existing layers. On the
+     * handler a layer receives, the layers still ahead run first.
      *
      * @param MiddlewareInterface|class-string<MiddlewareInterface> ...$middleware
      */
     public function withMiddleware(MiddlewareInterface|string ...$middleware): self
     {
+        if ($this->resolved !== null) {
+            // Starting over from the entries would drop the layers ahead and leave the route unguarded.
+            $extended = clone $this;
+            $extended->resolved = [...$this->resolved, ...self::resolveMiddleware($this->kernel->container(), array_values($middleware))];
+
+            return $extended;
+        }
+
         return new self($this->kernel, $this->responseFactory, [...$this->middleware, ...array_values($middleware)]);
     }
 
@@ -67,7 +83,15 @@ final class RequestHandler implements RequestHandlerInterface
      */
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        $response = $this->middleware === [] ? $this->routeAndDispatch($request) : $this->throughMiddleware($request);
+        // The handler a layer received: go on from its own position, as many times as the layer asks,
+        // and leave the body alone. Only the outer call below answers the client.
+        if ($this->resolved !== null) {
+            return $this->delegate($request, $this->resolved, $this->position);
+        }
+
+        $response = $this->middleware === []
+            ? $this->routeAndDispatch($request)
+            : $this->delegate($request, self::resolveMiddleware($this->kernel->container(), $this->middleware), 0);
 
         return strcasecmp($request->getMethod(), 'HEAD') === 0 ? $this->withoutBody($response) : $response;
     }
@@ -87,22 +111,23 @@ final class RequestHandler implements RequestHandlerInterface
         return $response->withBody($this->responseFactory->createResponse()->getBody());
     }
 
-    private function throughMiddleware(ServerRequestInterface $request): ResponseInterface
+    /**
+     * Run the layer at `$position` with a new handler pinned one layer deeper, or routing when none is
+     * left. Nothing shared advances, so retries and interleaved fibers cannot disturb each other.
+     *
+     * @param list<MiddlewareInterface> $queue
+     */
+    private function delegate(ServerRequestInterface $request, array $queue, int $position): ResponseInterface
     {
-        $resolved = self::resolveMiddleware($this->kernel->container(), $this->middleware);
-        $tip = new class ($this->routeAndDispatch(...)) implements RequestHandlerInterface {
-            /** @param \Closure(ServerRequestInterface): ResponseInterface $dispatch */
-            public function __construct(private readonly \Closure $dispatch)
-            {
-            }
+        if (!isset($queue[$position])) {
+            return $this->routeAndDispatch($request);
+        }
 
-            public function handle(ServerRequestInterface $request): ResponseInterface
-            {
-                return ($this->dispatch)($request);
-            }
-        };
+        $next = new self($this->kernel, $this->responseFactory);
+        $next->resolved = $queue;
+        $next->position = $position + 1;
 
-        return (new MiddlewarePipeline($resolved, $tip))->handle($request);
+        return $queue[$position]->process($request, $next);
     }
 
     private function routeAndDispatch(ServerRequestInterface $request): ResponseInterface
@@ -153,14 +178,44 @@ final class RequestHandler implements RequestHandlerInterface
      */
     private static function resolveMiddleware(ContainerInterface $container, array $entries): array
     {
-        $resolver = new ContainerMiddlewareResolver($container);
-
         $resolved = [];
         foreach ($entries as $entry) {
-            $resolved[] = $entry instanceof MiddlewareInterface ? $entry : $resolver->resolve($entry);
+            $resolved[] = $entry instanceof MiddlewareInterface ? $entry : self::resolveClass($container, $entry);
         }
 
         return $resolved;
+    }
+
+    /**
+     * Fails closed exactly like {@see ContainerMiddlewareResolver}, with the same messages and causes,
+     * without loading it and its interface on every request that has middleware.
+     */
+    private static function resolveClass(ContainerInterface $container, string $middleware): MiddlewareInterface
+    {
+        try {
+            $instance = $container->get($middleware);
+        } catch (ContainerExceptionInterface $e) {
+            throw new \RuntimeException(\sprintf(
+                'Route middleware "%s" could not be resolved from the container: %s. A declared '
+                . 'middleware the container cannot produce would leave the route unprotected, so '
+                . 'dispatch fails closed rather than skipping it.',
+                $middleware,
+                $e->getMessage(),
+            ), 0, $e);
+        }
+
+        if (!$instance instanceof MiddlewareInterface) {
+            throw new \RuntimeException(\sprintf(
+                'Route middleware "%s" resolved from the container is not a %s (got %s). A declared '
+                . 'middleware that is not PSR-15 cannot guard the route, so dispatch fails closed '
+                . 'rather than skipping it.',
+                $middleware,
+                MiddlewareInterface::class,
+                \get_debug_type($instance),
+            ));
+        }
+
+        return $instance;
     }
 
     private function methodNotAllowed(RouteResult $result): ResponseInterface
