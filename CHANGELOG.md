@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.2](https://github.com/getmilpa/runtime/compare/v0.20.1...v0.20.2) (2026-12-27)
+
+
+### Performance Improvements
+
+* **http:** inline global middleware resolution and dispatch in RequestHandler ([4eca58e](https://github.com/getmilpa/runtime/commit/4eca58ebcccf81de78584993a9ceca0942c0d8d4))
+
 ## [0.20.1](https://github.com/getmilpa/runtime/compare/v0.20.0...v0.20.1) (2026-12-27)
 
 
