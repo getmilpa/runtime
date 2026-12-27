@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.1](https://github.com/getmilpa/runtime/compare/v0.20.0...v0.20.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **http:** send no body in ExceptionMiddleware HEAD 500 responses ([22024d3](https://github.com/getmilpa/runtime/commit/22024d3c9149080e7c2050d909a7931d4526edee))
+* **http:** send no body in the answer to a HEAD request ([269355a](https://github.com/getmilpa/runtime/commit/269355acec7e42ec7e5e188fe49f6d0117384be7))
+
 ## [0.20.0](https://github.com/getmilpa/runtime/compare/v0.19.1...v0.20.0) (2026-12-26)
 
 
